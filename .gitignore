@@ -1,0 +1,13 @@
+# Produits de construction et d'exécution
+Build/
+.jenga/
+logs/
+cache/
+pyrightconfig.json
+*.log
+
+# Lien vers Nkentseu/Resources, créé par TSABOU.jenga (le kit ne se recopie pas)
+Resources
+
+# Captures de travail : seules celles citées dans les documents sont commitées
+mesures/*.png

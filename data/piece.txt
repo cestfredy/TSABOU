@@ -1,0 +1,30 @@
+# Les cotes de la salle informatique, MESURÉES AU MÈTRE RUBAN par l'équipe.
+# En mètres, au centimètre (ex. 8.42). Une ligne : nom valeur.
+# Tant qu'une cote est vide, le programme refuse de construire la salle :
+# on n'invente jamais une cote. Le plan coté est dans docs/PIECE.md.
+#
+# Repère : origine au coin (mur d'entrée, mur gauche), au sol.
+#   longueur = le long du mur d'entrée ; largeur = le long du mur gauche.
+
+# 1 à 3 : la salle (cotes intérieures, de mur à mur)
+longueur
+largeur
+hauteur
+
+# 4 à 6 : la porte, dans le mur d'entrée
+porte_largeur
+porte_hauteur
+porte_depuis_coin        # du coin gauche au bord gauche de la porte
+
+# 7 à 11 : les deux fenêtres, dans le mur droit (mêmes dimensions)
+fenetre_largeur
+fenetre_hauteur
+fenetre_allege           # du sol au bas de la fenêtre
+fenetre1_depuis_coin     # du mur d'entrée au bord de la 1re fenêtre
+fenetre2_depuis_coin     # du mur d'entrée au bord de la 2e fenêtre
+
+# 12 à 15 : le tableau, sur le mur du fond
+tableau_largeur
+tableau_hauteur
+tableau_depuis_sol
+tableau_depuis_coin      # du coin gauche au bord gauche du tableau

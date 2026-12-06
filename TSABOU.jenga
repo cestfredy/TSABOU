@@ -1,0 +1,145 @@
+# =============================================================================
+#  TSABOU.jenga : VR-35, la salle informatique et les postes en panne.
+#  Construire depuis la racine du dépôt :
+#      jenga build --config Release
+#  Lancer, depuis la racine du dépôt (les données sont lues dans data/) :
+#      .\Build\Bin\Release-Windows\SalleInfo\SalleInfo.exe
+# =============================================================================
+from Jenga import *
+import os
+
+# -----------------------------------------------------------------------------
+# Où se trouve le moteur. Le dépôt Nkentseu doit être cloné AVEC ses sous-modules
+# et le renderer construit une fois, dans la configuration voulue :
+#     jenga build --target NKRenderer                    (Debug)
+#     jenga build --target NKXR                          (le module XR, chapitre 11)
+# Changer de dossier : poser la variable d'environnement NKENTSEU_ROOT.
+# -----------------------------------------------------------------------------
+NK = os.environ.get("NKENTSEU_ROOT", "C:/tools/Nkentseu").replace("\\", "/")
+
+SOUS_WINDOWS = (os.name == "nt")
+SYSTEME = "Windows" if SOUS_WINDOWS else "Linux"
+EXTENSION = ".lib" if SOUS_WINDOWS else ".a"
+
+# Vulkan n'est compilé dans le moteur que si le SDK Vulkan était présent quand on
+# l'a construit. Ce define change le contenu des en-têtes : il doit être le même
+# ici que dans le moteur, sinon on compile contre une « coquille ».
+AVEC_VULKAN = bool(os.environ.get("VULKAN_SDK", "")) or (
+    not SOUS_WINDOWS and os.path.exists("/usr/include/vulkan/vulkan.h"))
+
+# Les modules, du plus haut au plus bas (un lieur classique lit la liste une
+# seule fois) : nom, dossier, nom d'export du define « _STATIC_LIB ».
+MODULES = [
+    ("NKXR",            "Kernel/Runtime",         "XR"),
+    ("NKRenderer",      "Kernel/Runtime",         "RENDERER"),
+    ("NKRHI",           "Kernel/Runtime",         "RHI"),
+    ("NKSL",            "Kernel/Runtime",         "NKSL"),
+    ("NKGLSlang",       None,                     None),
+    ("NKSPIRVCross",    None,                     None),
+    ("NKGlad",          None,                     None),
+    ("NKAudio",         "Kernel/Runtime",         "AUDIO"),
+    ("NKMedia",         "Kernel/Runtime",         "MEDIA"),
+    ("NKAnima",         "Kernel/Runtime",         "ANIMATION"),
+    ("NKImage",         "Kernel/Runtime",         "IMAGE"),
+    ("NKFont",          "Kernel/Runtime",         "FONT"),
+    ("NKSerialization", "Kernel/System",          "SERIALIZATION"),
+    ("NKReflection",    "Kernel/System",          "REFLECTION"),
+    ("NKWindow",        "Kernel/Runtime",         "WINDOW"),
+    ("NKEvent",         "Kernel/Runtime",         "EVENT"),
+    ("NKStream",        "Kernel/System",          "STREAM"),
+    ("NKFileSystem",    "Kernel/System",          "FILESYSTEM"),
+    ("NKTime",          "Kernel/System",          "TIME"),
+    ("NKLogger",        "Kernel/System",          "LOGGER"),
+    ("NKThreading",     "Kernel/System",          "THREADING"),
+    ("NKMath",          "Kernel/Foundation",      "MATH"),
+    ("NKContainers",    "Kernel/Foundation",      "CONTAINERS"),
+    ("NKMemory",        "Kernel/Foundation",      "MEMORY"),
+    ("NKCore",          "Kernel/Foundation",      "CORE"),
+    ("NKPlatform",      "Kernel/Foundation",      "PLATFORM"),
+]
+
+# Le renderer charge ses nuanceurs depuis Resources/NKRenderer, qu'il cherche dans
+# le dossier courant, celui de l'exécutable et leurs parents. Plutôt que de
+# recopier ce dossier (plus de 200 Mo) dans chaque exercice, on pose une seule
+# fois un lien vers celui du moteur, à la racine du dépôt. Ce lien est
+# exclu du dépôt par .gitignore.
+def LierRessources():
+    import subprocess
+    lien = os.path.join(os.getcwd(), "Resources")
+    cible = os.path.join(NK, "Resources")
+    if os.path.exists(lien) or not os.path.isdir(cible):
+        return
+    if SOUS_WINDOWS:
+        # Une jonction ne demande pas de droits d'administrateur.
+        subprocess.run(["cmd", "/c", "mklink", "/J", lien, cible.replace("/", "\\")],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        os.symlink(cible, lien)
+
+LierRessources()
+
+def bibliotheques(configuration):
+    """Chemins des bibliothèques du moteur, déjà construites, pour une configuration."""
+    dossier = f"{NK}/Build/Lib/{configuration}-{SYSTEME}"
+    return [f"{dossier}/{nom}{EXTENSION}" for nom, _, _ in MODULES]
+
+def Projet(nom, source, fenetre=True):
+    """source : la liste des fichiers du projet (motifs Jenga acceptés)."""
+    with project(nom):
+        if fenetre:
+            windowedapp()
+        else:
+            consoleapp()
+        language("C++")
+        cppdialect("C++17")
+        location(".")
+        files(source)
+        includedirs(["src"])
+
+        objdir("Build/Obj/%{cfg.buildcfg}-%{cfg.system}/%{prj.name}")
+        targetdir("Build/Bin/%{cfg.buildcfg}-%{cfg.system}/%{prj.name}")
+
+        includedirs([f"{NK}/{dossier}/{nom}/src" for nom, dossier, _ in MODULES if dossier]
+                    + [f"{NK}/Externals", f"{NK}/Externals/Libs/NKGlad/include"])
+        defines([f"NKENTSEU_{export}_STATIC_LIB" for _, _, export in MODULES if export]
+                + [f"NKENTSEU_ENABLE_VULKAN_BACKEND={1 if AVEC_VULKAN else 0}"]
+                + (["NK_RHI_VK_ENABLED"] if AVEC_VULKAN else []))
+        if AVEC_VULKAN:
+            # Les en-têtes Vulkan du moteur : la liaison d'un vrai casque en a besoin.
+            includedirs([f"{NK}/Externals/Libs/Vulkan-Headers-1.4.350/include"])
+
+        with filter("config:Release"):
+            optimize("Speed")
+            defines(["NDEBUG"])
+
+        # links, et non dependson : ces bibliothèques existent déjà.
+        # Sous Windows, la liste est donnée deux fois : ce lieur ne revient pas
+        # en arrière, et certains modules se citent mutuellement.
+        for configuration in ["Debug", "Release"]:
+            with filter(f"config:{configuration}"):
+                links(bibliotheques(configuration) * (2 if SOUS_WINDOWS else 1))
+
+        with filter("system:Windows"):
+            defines(["WIN32_LEAN_AND_MEAN", "_UNICODE", "UNICODE",
+                     "NK_RHI_DX11_ENABLED", "NK_RHI_DX12_ENABLED"])
+            links(["user32", "gdi32", "opengl32", "dwmapi", "shell32", "comdlg32",
+                   "d3d11", "d3d12", "dxgi", "dxguid", "d3dcompiler",
+                   "mf", "mfplat", "mfreadwrite", "mfuuid", "uuid", "ole32", "oleaut32",
+                   "dinput8", "winmm", "avrt", "uxtheme", "psapi", "advapi32", "wbemuuid"]
+                  + (["vulkan-1"] if AVEC_VULKAN else []))
+            if os.environ.get("VULKAN_SDK"):
+                libdirs([os.environ["VULKAN_SDK"].replace("\\", "/") + "/Lib"])
+            # Tout en statique : le programme ne dépend plus des DLL trouvées
+            # en premier dans le PATH (cf. PostgreSQL au chapitre 3).
+            ldflags(["-static", "-static-libgcc", "-static-libstdc++"])
+
+        with filter("system:Linux"):
+            defines(["NKENTSEU_FORCE_WINDOWING_XLIB_ONLY"])
+            links(["pthread", "X11", "Xrandr", "Xext", "GL", "asound", "m", "dl"]
+                  + (["vulkan"] if AVEC_VULKAN else []))
+
+
+
+with workspace("TSABOU", location="."):
+    configurations(["Debug", "Release"])
+    Projet("SalleInfo", ["src/**.cpp"], fenetre=False)

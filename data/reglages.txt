@@ -1,0 +1,10 @@
+# Réglages de restitution (des réglages, pas des mesures de la salle).
+# Une ligne : nom valeur. Ce qui suit # est un commentaire.
+
+ipd_mm 63               # écart interpupillaire, en millimètres (réglable : 54 à 74 sur la plupart des casques)
+hauteur_yeux 1.70       # hauteur des yeux de la personne servie, en mètres
+echelle_rendu 1.0       # 1.0 = une demi-fenêtre par oeil dans le simulateur
+
+# La mesure du temps d'image : trames ignorées au démarrage, puis trames relevées.
+mesure_echauffement 120
+mesure_echantillon 600
